@@ -2,125 +2,88 @@ import streamlit as st
 import requests
 import base64
 
-# إعدادات الصفحة
+# الرابط الخاص بك الذي تم إنشاؤه من Apps Script
+WEB_APP_URL = "https://script.google.com/macros/s/AKfycbz32SxUFHZ7WQTg-BmCAmJ4HcI7g3UurvwHOBfvrDkx3iFgZpCqD3hWHpatkl_Hr86Byg/exec"
+
+# إعدادات الصفحة الأساسية
 st.set_page_config(page_title="نظام الإيصالات", page_icon="🧾", layout="centered")
 
-# CSS لتجميل الواجهة وجعلها رقيقة وهادئة
+# تنسيق بسيط لدعم اتجاه اللغة العربية (RTL)
 st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap');
-
-* {
-    font-family: 'Tajawal', sans-serif !important;
-}
-.stApp {
-    background-color: #fafafa; /* خلفية هادئة جداً */
-}
-/* إخفاء القوائم الافتراضية لستريمليت لشكل أنظف */
-#MainMenu {visibility: hidden;}
-footer {visibility: hidden;}
-header {visibility: hidden;}
-
-/* تجميل الكارت الذي يظهر فيه اسم الشخص */
-.info-card {
-    background-color: #ffffff;
-    border-radius: 12px;
-    padding: 20px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-    border: 1px solid #f0f0f0;
-    margin-top: 15px;
-    margin-bottom: 25px;
-    direction: rtl;
-    text-align: right;
-}
-.info-card p {
-    color: #555555;
-    font-size: 16px;
-    margin-bottom: 10px;
-}
-.info-card span {
-    color: #10b981; /* لون أخضر نعناعي هادئ للبيانات */
-    font-weight: bold;
-}
-</style>
+    <style>
+    p, h1, h2, h3, h4, h5, h6, label, div {
+        direction: rtl; 
+        text-align: right;
+    }
+    .stTextInput input {
+        direction: ltr; /* الأرقام تكتب من اليسار لليمين */
+        text-align: center;
+    }
+    </style>
 """, unsafe_allow_html=True)
 
-st.markdown("<h2 style='text-align: center; color: #10b981; font-weight: 700;'>نظام رفع إيصالات الدفع</h2>", unsafe_allow_html=True)
-st.write("---")
+st.markdown("<h2 style='text-align: center; color: #10b981;'>نظام رفع إيصالات الدفع</h2>", unsafe_allow_html=True)
+st.markdown("---")
 
-# ضع هنا الرابط الخاص بـ Apps Script
-APPS_SCRIPT_URL = "ضع_رابط_جوجل_هنا_الذي_ينتهي_بـ_exec"
+# إدخال رقم التليفون
+phone_number = st.text_input("رقم التليفون (للبحث في الشيت):", placeholder="مثال: 010xxxxxxxx")
 
-# استخدام Session State لحفظ بيانات الشخص بعد البحث
-if 'user_data' not in st.session_state:
-    st.session_state.user_data = None
-if 'searched_phone' not in st.session_state:
-    st.session_state.searched_phone = ""
-
-phone = st.text_input("رقم التليفون (للبحث في الشيت):", placeholder="مثال: 01012345678")
-
-# --- الخطوة الأولى: البحث عن البيانات ---
-if st.button("🔍 تحقق من البيانات أولاً", use_container_width=True):
-    if phone:
-        with st.spinner("جاري التحقق من الشيت... ⏳"):
-            payload = {"action": "check", "phone": phone.strip()}
+# التحقق من الرقم
+if st.button("تحقق من البيانات أولاً 🔍", use_container_width=True):
+    if phone_number.strip():
+        with st.spinner("جاري فحص الشيت..."):
             try:
-                response = requests.post(APPS_SCRIPT_URL, json=payload)
-                result = response.json()
+                response = requests.get(WEB_APP_URL, params={"phoneNumber": phone_number.strip()})
+                data = response.json()
                 
-                if result.get("status") == "success":
-                    st.session_state.user_data = result
-                    st.session_state.searched_phone = phone.strip()
-                    st.success("✅ البيانات صحيحة والشخص غير متكرر.")
+                if data.get("status") == "success":
+                    st.success(f"✅ تم العثور على الاسم: **{data.get('name')}**")
+                    # حفظ حالة النجاح لإظهار باقي الخطوات
+                    st.session_state["verified_phone"] = phone_number.strip()
+                elif data.get("status") == "not_found":
+                    st.error("❌ رقم التليفون غير مسجل في الشيت.")
+                    st.session_state["verified_phone"] = None
+                elif data.get("status") == "duplicate":
+                    st.error("❌ هذا الرقم متكرر أكثر من مرة في الشيت. برجاء تصحيح الشيت أولاً.")
+                    st.session_state["verified_phone"] = None
                 else:
-                    st.session_state.user_data = None
-                    st.error(result.get("message"))
+                    st.error(f"❌ {data.get('message')}")
+                    st.session_state["verified_phone"] = None
             except Exception as e:
-                st.error("❌ حدث خطأ في الاتصال بالخادم.")
+                st.error("❌ حدث خطأ في الاتصال بالخادم. تأكد من أن الـ Deploy الجديد تم بصلاحية 'Anyone'.")
     else:
-        st.warning("⚠️ برجاء إدخال رقم التليفون للبحث.")
+        st.warning("برجاء إدخال رقم التليفون.")
 
-# --- الخطوة الثانية: عرض البيانات والرفع ---
-# لن تظهر هذه الخطوة إلا إذا تم البحث بنجاح والرقم لم يتغير
-if st.session_state.user_data and st.session_state.searched_phone == phone.strip():
-    user = st.session_state.user_data
+# قسم الرفع لا يظهر إلا إذا تم التحقق من الرقم بنجاح
+if st.session_state.get("verified_phone") == phone_number.strip() and phone_number.strip():
+    st.markdown("---")
+    uploaded_file = st.file_uploader("اختر صورة الإيصال للرفع:", type=["jpg", "jpeg", "png", "pdf"])
     
-    # عرض الكارت الأنيق بمعلومات الشخص
-    st.markdown(f"""
-    <div class="info-card">
-        <p>👤 <b>الاسم المسجل:</b> <span>{user['name']}</span></p>
-        <p>🏠 <b>الغرفة الأم:</b> <span>{user['group']}</span></p>
-    </div>
-    """, unsafe_allow_html=True)
-    
-    uploaded_file = st.file_uploader("اختر صورة الإيصال لهذا الشخص:", type=["png", "jpg", "jpeg", "pdf"])
-    
-    if st.button("📤 رفع الإيصال", use_container_width=True):
-        if uploaded_file:
-            with st.spinner("جاري رفع الإيصال وحفظ الرابط في الشيت... ⏳"):
-                bytes_data = uploaded_file.getvalue()
-                base64_encoded = base64.b64encode(bytes_data).decode("utf-8")
-                
-                payload = {
-                    "action": "upload",
-                    "phone": st.session_state.searched_phone,
-                    "mimeType": uploaded_file.type,
-                    "fileBase64": base64_encoded
-                }
-                
+    if uploaded_file is not None:
+        if st.button("رفع وحفظ الإيصال 🚀", use_container_width=True, type="primary"):
+            with st.spinner("جاري رفع الصورة ووضع الرابط في الشيت..."):
                 try:
-                    response = requests.post(APPS_SCRIPT_URL, json=payload)
-                    result = response.json()
+                    # تحويل الملف إلى Base64 لإرساله عبر الـ API
+                    file_bytes = uploaded_file.read()
+                    base64_encoded = base64.b64encode(file_bytes).decode('utf-8')
                     
-                    if result.get("status") == "success":
-                        st.success(result.get("message"))
+                    payload = {
+                        "phoneNumber": phone_number.strip(),
+                        "fileName": uploaded_file.name,
+                        "mimeType": uploaded_file.type,
+                        "fileData": base64_encoded
+                    }
+                    
+                    # إرسال البيانات (POST)
+                    res = requests.post(WEB_APP_URL, json=payload)
+                    res_data = res.json()
+                    
+                    if res_data.get("status") == "success":
                         st.balloons()
-                        # تصفير البيانات للبدء في شخص جديد
-                        st.session_state.user_data = None
-                        st.session_state.searched_phone = ""
+                        st.success(f"✅ {res_data.get('message')}")
+                        # تصفير الحالة حتى لا يتم رفع نفس الملف مرتين بالغلط
+                        st.session_state["verified_phone"] = None 
                     else:
-                        st.error(result.get("message"))
+                        st.error(f"❌ {res_data.get('message')}")
                 except Exception as e:
-                    st.error("❌ حدث خطأ أثناء الرفع.")
-        else:
-            st.warning("⚠️ برجاء اختيار ملف الصورة أولاً.")
+                    st.error("❌ فشل أثناء رفع الملف.")
